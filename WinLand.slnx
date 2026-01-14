@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="ConsoleApp1/ConsoleApp1.csproj" Id="b89a4bef-1e4f-4e0d-bcea-5a82e15b1368" />
+    <Project Path="src/WinLand.Bar/WinLand.Bar.csproj" />
+    <Project Path="src/WinLand.Core/WinLand.Core.csproj" Id="7226ed30-e555-470f-8a05-61a51ca43875" />
+  </Folder>
+</Solution>
