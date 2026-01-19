@@ -1,4 +1,5 @@
 ﻿using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using static ConsoleApp1.Program;
 
@@ -103,16 +104,6 @@ namespace ConsoleApp1
             public RECT Size { get; set; }
         }
 
-        public class VirtualWorkspace
-        {
-            public VirtualTile RootTile { get; set; }
-
-            public VirtualWorkspace(VirtualTile rootTile)
-            {
-                RootTile = rootTile;
-            }
-        }
-
         public class VirtualTile : IVirtualElement
         {
             public IVirtualElement FirstElement { get; set; }
@@ -120,6 +111,145 @@ namespace ConsoleApp1
             public TileOrientation Orientation { get; set; }
             public POINT Position { get; set; }
             public RECT Size { get; set; }
+
+            public VirtualTile InsertWindow(VirtualWindow window)
+            {
+                VirtualTile returnTile = null;
+
+                if(FirstElement is VirtualWindow &&  SecondElement is VirtualWindow)
+                {
+                    VirtualTile newTile = new VirtualTile()
+                    {
+                        Position = SecondElement.Position,
+                        Size = SecondElement.Size,
+                        FirstElement = SecondElement,
+                        SecondElement = window
+                    };
+
+                    SecondElement = newTile;
+
+                    VirtualWindow firstWindow = (VirtualWindow)newTile.FirstElement;
+
+                    switch (Orientation)
+                    {
+                        case TileOrientation.LeftToRight:
+                            newTile.Orientation = TileOrientation.TopToBottom;
+                            
+                            firstWindow.Size = new RECT
+                            {
+                                Left = newTile.Size.Left,
+                                Top = newTile.Size.Top,
+                                Right = newTile.Size.Right,
+                                Bottom = newTile.Size.Top + (newTile.Size.Height / 2)
+                            };
+
+                            window.Position = new POINT()
+                            {
+                                x = newTile.Position.x,
+                                y = firstWindow.Size.Bottom
+                            };
+
+                            window.Size = new RECT()
+                            {
+                                Left = newTile.Size.Left,
+                                Top = firstWindow.Size.Bottom,
+                                Right = newTile.Size.Right,
+                                Bottom = newTile.Size.Bottom
+                            };
+                            break;
+                        case TileOrientation.TopToBottom:
+                            newTile.Orientation = TileOrientation.LeftToRight;
+
+                            firstWindow.Size = new RECT
+                            {
+                                Left = newTile.Size.Left,
+                                Top = newTile.Size.Top,
+                                Right = newTile.Size.Left + (newTile.Size.Width / 2),
+                                Bottom = newTile.Size.Bottom
+                            };
+
+                            window.Position = new POINT()
+                            {
+                                x = firstWindow.Size.Right,
+                                y = newTile.Position.y
+                            };
+
+                            window.Size = new RECT()
+                            {
+                                Left = firstWindow.Size.Right,
+                                Top = newTile.Size.Top,
+                                Right = newTile.Size.Right,
+                                Bottom = newTile.Size.Bottom
+                            };
+                            break;
+                        default:
+                            break;
+                    }
+
+                    SetWindowPos(firstWindow.HWnd, -1, firstWindow.Size.Left, firstWindow.Size.Top, firstWindow.Size.Width, firstWindow.Size.Height, UFlags.SWP_NOZORDER);
+                Console.WriteLine("Size (LAST): L(" + firstWindow.Size.Left + ") T(" + firstWindow.Size.Top + ") W(" + firstWindow.Size.Width + ") H(" + firstWindow.Size.Height);
+
+                    returnTile = newTile;
+                }else if(FirstElement == null)
+                {
+                    FirstElement = window;
+
+                    FirstElement.Position = new POINT()
+                    {
+                        x = Position.x,
+                        y = Position.y
+                    };
+
+                    FirstElement.Size = new RECT()
+                    {
+                        Left = Size.Left,
+                        Top = Size.Top,
+                        Right = SecondElement == null ? Size.Right : Size.Right / 2,
+                        Bottom = Size.Bottom
+                    };
+
+                    returnTile = this;
+                }else if (SecondElement == null)
+                {
+                    SecondElement = window;
+
+                    switch (Orientation)
+                    {
+                        case TileOrientation.LeftToRight:
+                            FirstElement.Size = new RECT
+                            {
+                                Left = Size.Left,
+                                Top = Size.Top,
+                                Right = FirstElement.Size.Right / 2,
+                                Bottom = Size.Bottom
+                            };
+
+                            window.Position = new POINT()
+                            {
+                                x = FirstElement.Size.Right,
+                                y = Position.y
+                            };
+
+                            window.Size = new RECT()
+                            {
+                                Left = FirstElement.Size.Right,
+                                Top = Size.Top,
+                                Right = Size.Right,
+                                Bottom = Size.Bottom
+                            };
+                            break;
+                        default:
+                            break;
+                    }
+
+                    returnTile = this;
+                }
+
+                SetWindowPos(window.HWnd, -1, window.Size.Left, window.Size.Top, window.Size.Width, window.Size.Height, UFlags.SWP_NOZORDER);
+
+                Console.WriteLine("Size(CURRENT): L(" + window.Size.Left + ") T(" + window.Size.Top + ") W(" + window.Size.Width + ") H(" + window.Size.Height);
+                return returnTile;
+            }
         }
 
         public class VirtualWindow : IVirtualElement
@@ -127,9 +257,33 @@ namespace ConsoleApp1
             public IntPtr HWnd { get; set; }
             public POINT Position { get; set; }
             public RECT Size { get; set; }
+            public VirtualTile Parent { get; set; }
         }
 
+        public class Layout
+        {
+            public VirtualTile RootTile { get; set; }
 
+            public Layout()
+            {
+                RootTile = new VirtualTile()
+                {
+                    Orientation = TileOrientation.LeftToRight,
+                    Position = new POINT()
+                    {
+                        x = 0,
+                        y = 0
+                    },
+                    Size = new RECT()
+                    {
+                        Left = 0,
+                        Top = 0,
+                        Right = 1366,
+                        Bottom = 720
+                    }
+                };
+            }
+        }
 
         static void Main(string[] args)
         {
@@ -158,224 +312,28 @@ namespace ConsoleApp1
 
 
 
-
-
-
-            VirtualTile rootTile = new VirtualTile();
-
-            POINT rootPoint = new POINT();
-            rootPoint.x = 0;
-            rootPoint.y = 0;
-
-            rootTile.Position = rootPoint;
-
-            RECT rootSize = new RECT();
-            rootSize.Left = 0;
-            rootSize.Top = 0;
-            rootSize.Right = 1920;
-            rootSize.Bottom = 1020;
-
-            rootTile.Size = rootSize;
-
-            rootTile.Orientation = TileOrientation.LeftToRight;
-
-
-            VirtualWorkspace workspace1 = new VirtualWorkspace(rootTile);
-
-            workspace1.RootTile = rootTile;
-
-            VirtualTile currentTile = workspace1.RootTile;
+            Layout layout = new Layout();
 
             VirtualWindow currentWindow;
+
+            VirtualTile currentTile = layout.RootTile;
 
             EnumWindows((hwnd, lParam) =>
             {
                 if (IsManagable(hwnd))
                 {
-                    currentWindow = new VirtualWindow();
-                    currentWindow.HWnd = hwnd;
+                    currentWindow = new VirtualWindow()
+                    {
+                        HWnd = hwnd
+                    };
+
                     Console.WriteLine(GetWindowTitle(hwnd, GetWindowTextLength(hwnd)));
 
-
-                    if (currentTile.FirstElement is VirtualWindow)
-                    {
-                        if (currentTile.SecondElement is VirtualWindow)
-                        {
-                            VirtualTile newTile = new VirtualTile();
-                            newTile.Position = currentTile.SecondElement.Position;
-                            newTile.Size = currentTile.SecondElement.Size;
-                            newTile.Orientation = TileOrientation.LeftToRight;
-
-                            if (newTile.Orientation is TileOrientation.LeftToRight ||
-                               newTile.Orientation is TileOrientation.TopToBottom)
-                            {
-                                newTile.FirstElement = currentTile.SecondElement;
-                                newTile.SecondElement = currentWindow;
-                                currentTile.SecondElement = newTile;
-                                currentTile = newTile;
-
-                                switch (currentTile.Orientation)
-                                {
-                                    case TileOrientation.LeftToRight:
-                                        RECT newSizeForFirstElement = new RECT
-                                        {
-                                            Left = currentTile.Size.Left,
-                                            Top = currentTile.Size.Top,
-                                            Right = currentTile.Size.Left + (currentTile.Size.Width / 2),
-                                            Bottom = currentTile.Size.Bottom
-                                        };
-
-                                        currentTile.FirstElement.Size = newSizeForFirstElement;
-
-                                        POINT cwp = new POINT()
-                                        {
-                                            x = newSizeForFirstElement.Right,
-                                            y = currentTile.Position.y
-                                        };
-
-                                        RECT cws = new RECT()
-                                        {
-                                            Left = newSizeForFirstElement.Right,
-                                            Top = currentTile.Size.Top,
-                                            Right = currentTile.Size.Right,
-                                            Bottom = currentTile.Size.Bottom
-                                        };
-
-                                        currentWindow.Position = cwp;
-                                        currentWindow.Size = cws;
-                                        break;
-                                    case TileOrientation.RightToLeft:
-                                        break;
-                                    case TileOrientation.TopToBottom:
-                                        break;
-                                    case TileOrientation.BottomToTop:
-                                        break;
-                                    default:
-                                        break;
-                                }
-                            }
-                            else
-                            {
-                                newTile.FirstElement = currentWindow;
-                                newTile.SecondElement = currentTile.SecondElement;
-                            }
-
-
-                        }
-                        else
-                        {
-                            currentTile.SecondElement = currentWindow;
-
-                            switch (currentTile.Orientation)
-                            {
-                                case TileOrientation.LeftToRight:
-                                    RECT newSizeForFirstElement = new RECT
-                                    {
-                                        Left = currentTile.Size.Left,
-                                        Top = currentTile.Size.Top,
-                                        Right = currentTile.FirstElement.Size.Right / 2,
-                                        Bottom = currentTile.Size.Bottom
-                                    };
-
-                                    currentTile.FirstElement.Size = newSizeForFirstElement;
-
-                                    currentWindow.Position = new POINT()
-                                    {
-                                        x = newSizeForFirstElement.Right,
-                                        y = currentTile.Position.y
-                                    };
-
-                                    currentWindow.Size = new RECT()
-                                    {
-                                        Left = newSizeForFirstElement.Right,
-                                        Top = currentTile.Size.Top,
-                                        Right = currentTile.Size.Right,
-                                        Bottom = currentTile.Size.Bottom
-                                    };
-                                    break;
-                                case TileOrientation.RightToLeft:
-                                    break;
-                                case TileOrientation.TopToBottom:
-                                    break;
-                                case TileOrientation.BottomToTop:
-                                    break;
-                                default:
-                                    break;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        currentTile.FirstElement = currentWindow;
-
-                        currentWindow.Position = new POINT()
-                        {
-                            x = currentTile.Position.x,
-                            y = currentTile.Position.y
-                        };
-
-                        RECT cws = new RECT();
-                        cws.Left = currentTile.Size.Left;
-                        cws.Top = currentTile.Size.Top;
-                        cws.Bottom = currentTile.Size.Bottom;
-
-                        if (currentTile.SecondElement is null) cws.Right = currentTile.Size.Right;
-                        else cws.Right = currentTile.Size.Right / 2;
-
-                        currentWindow.Size = cws;
-                    }
-
-                    SetWindowPos(currentWindow.HWnd, -1, currentWindow.Size.Left, currentWindow.Size.Top, currentWindow.Size.Width, currentWindow.Size.Height, UFlags.SWP_NOZORDER);
+                    currentTile = currentTile.InsertWindow(currentWindow);
                 }
                 return true;
             }, IntPtr.Zero);
-
-            //foreach (var item in Traversal(rootTile))
-            //{
-            //    if(item is VirtualWindow)
-            //    {
-            //        VirtualWindow window = (VirtualWindow)item;
-
-            //        Console.WriteLine("ID: " + window.HWnd);
-            //        Console.WriteLine("Size: W" + window.Size.Width + " - H" + window.Size.Height);
-            //        Console.WriteLine("Position: X" + window.Position.x + " - Y" + window.Position.y);
-            //    }
-            //}
         }
-
-        public static IEnumerable<IVirtualElement> Traversal(IVirtualElement root)
-        {
-            if (root != null)
-            {
-                if (root is VirtualTile)
-                {
-                    VirtualTile tile = (VirtualTile)root;
-
-                    // Visit Left subtree
-                    foreach (VirtualTile value in Traversal(tile.FirstElement))
-                    {
-                        yield return value;
-                    }
-
-                    // Visit Root node
-                    yield return tile;
-
-                    // Visit Right subtree
-                    foreach (VirtualTile value in Traversal(tile.SecondElement))
-                    {
-                        yield return value;
-                    }
-                }
-                else
-                {
-                    yield return root;
-                }
-
-
-            }
-        }
-
-
         public static string GetWindowTitle(IntPtr hWnd, int length)
         {
             StringBuilder sb = new StringBuilder(length + 1);
